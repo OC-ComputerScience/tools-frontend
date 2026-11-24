@@ -103,14 +103,31 @@ const defaultItem = {
 const formErrors = ref({
   courseId: false,
   name: false,
+  totalPoints: false,
+  description: false,
+  departmentOutcomeId: false,
+  universityOutcomeId: false,
+});
+
+const hasTotalPoints = computed(() => {
+  const value = editedItem.value.totalPoints;
+  if (value === "" || value == null) return false;
+  return Number.isFinite(Number(value));
 });
 
 const isFormValid = computed(() => {
-  return Boolean(
+  const baseValid = Boolean(
     editedItem.value.departmentId &&
       editedItem.value.courseId &&
-      editedItem.value.name
+      editedItem.value.name &&
+      hasTotalPoints.value &&
+      String(editedItem.value.description || "").trim()
   );
+  if (!baseValid) return false;
+  if (editedItem.value.coreAssessment) {
+    return Boolean(editedItem.value.universityOutcomeId);
+  }
+  return Boolean(editedItem.value.departmentOutcomeId);
 });
 
 const outcomesForDepartment = computed(() => {
@@ -128,7 +145,9 @@ const universityOutcomesForDepartment = computed(() => {
   const universityId = Number(department?.universityId || department?.university?.id);
   if (!universityId) return [];
   return universityOutcomes.value.filter(
-    (outcome) => Number(outcome.universityId) === universityId
+    (outcome) =>
+      Number(outcome.universityId) === universityId &&
+      String(outcome.level || "").toLowerCase() === "undergraduate"
   );
 });
 
@@ -138,7 +157,13 @@ const headers = [
   { title: "Total Points", key: "totalPoints", sortable: true },
   { title: "Description", key: "description", sortable: true },
   { title: "Core Assessment", key: "coreAssessment", sortable: true },
-  { title: "Outcome", key: "departmentOutcome", sortable: true },
+  {
+    title: "Outcome",
+    key: "departmentOutcome",
+    sortable: true,
+    value: (item) =>
+      item.coreAssessment ? outcomeLabel(item.universityOutcome) : outcomeLabel(item.departmentOutcome),
+  },
   { title: "Actions", key: "actions", sortable: false },
 ];
 
@@ -240,11 +265,8 @@ const save = () => {
     departmentId: editedIndex.value > -1 ? editedItem.value.departmentId : selectedDepartmentId.value,
     courseId: editedItem.value.courseId,
     name: editedItem.value.name,
-    totalPoints:
-      editedItem.value.totalPoints === "" || editedItem.value.totalPoints == null
-        ? null
-        : Number(editedItem.value.totalPoints),
-    description: editedItem.value.description || null,
+    totalPoints: Number(editedItem.value.totalPoints),
+    description: String(editedItem.value.description || "").trim(),
     coreAssessment: Boolean(editedItem.value.coreAssessment),
     departmentOutcomeId: editedItem.value.coreAssessment ? null : editedItem.value.departmentOutcomeId || null,
     universityOutcomeId: editedItem.value.coreAssessment ? editedItem.value.universityOutcomeId || null : null,
@@ -396,6 +418,8 @@ onMounted(async () => {
                     required
                     :error="formErrors.name"
                     :error-messages="formErrors.name ? 'Name is required' : ''"
+                    hint="This must exactly match a Canvas assignment name in sections of this course."
+                    persistent-hint
                     @input="formErrors.name = false"
                   ></v-text-field>
                 </v-col>
@@ -404,12 +428,20 @@ onMounted(async () => {
                     v-model="editedItem.totalPoints"
                     label="Total Points"
                     type="number"
+                    required
+                    :error="formErrors.totalPoints"
+                    :error-messages="formErrors.totalPoints ? 'Total Points is required' : ''"
+                    @update:model-value="formErrors.totalPoints = false"
                   ></v-text-field>
                 </v-col>
                 <v-col cols="12">
                   <v-textarea
                     v-model="editedItem.description"
                     label="Description"
+                    required
+                    :error="formErrors.description"
+                    :error-messages="formErrors.description ? 'Description is required' : ''"
+                    @update:model-value="formErrors.description = false"
                   ></v-textarea>
                 </v-col>
                 <v-col cols="12">
@@ -426,8 +458,16 @@ onMounted(async () => {
                     :item-title="outcomeLabel"
                     item-value="id"
                     label="University Learning Outcome"
+                    required
+                    :error="formErrors.universityOutcomeId"
+                    :error-messages="
+                      formErrors.universityOutcomeId
+                        ? 'University Learning Outcome is required'
+                        : ''
+                    "
                     :disabled="!editedItem.departmentId"
                     clearable
+                    @update:model-value="formErrors.universityOutcomeId = false"
                   ></v-autocomplete>
                 </v-col>
                 <v-col v-else cols="12">
@@ -437,8 +477,16 @@ onMounted(async () => {
                     :item-title="outcomeLabel"
                     item-value="id"
                     label="Department Outcome"
+                    required
+                    :error="formErrors.departmentOutcomeId"
+                    :error-messages="
+                      formErrors.departmentOutcomeId
+                        ? 'Department Outcome is required'
+                        : ''
+                    "
                     :disabled="!editedItem.departmentId"
                     clearable
+                    @update:model-value="formErrors.departmentOutcomeId = false"
                   ></v-autocomplete>
                 </v-col>
               </v-row>

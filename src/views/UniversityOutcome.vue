@@ -49,6 +49,7 @@ const formErrors = ref({
   number: false,
   name: false,
   level: false,
+  effectiveDate: false,
 });
 
 const isFormValid = computed(() => {
@@ -56,7 +57,8 @@ const isFormValid = computed(() => {
     editedItem.value.universityId &&
       editedItem.value.number &&
       editedItem.value.name &&
-      editedItem.value.level
+      editedItem.value.level &&
+      editedItem.value.effectiveDate
   );
 });
 
@@ -309,6 +311,10 @@ onMounted(() => {
                     v-model="editedItem.effectiveDate"
                     label="Effective Date"
                     type="date"
+                    required
+                    :error="formErrors.effectiveDate"
+                    :error-messages="formErrors.effectiveDate ? 'Effective Date is required' : ''"
+                    @update:model-value="formErrors.effectiveDate = false"
                   ></v-text-field>
                 </v-col>
                 <v-col cols="12" sm="6">

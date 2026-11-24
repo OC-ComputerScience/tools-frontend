@@ -98,17 +98,24 @@ const defaultItem = {
 };
 
 const formErrors = ref({
+  universityOutcomeIds: false,
   number: false,
   name: false,
+  description: false,
   level: false,
+  effectiveDate: false,
 });
 
 const isFormValid = computed(() => {
   return Boolean(
     editedItem.value.departmentId &&
+      Array.isArray(editedItem.value.universityOutcomeIds) &&
+      editedItem.value.universityOutcomeIds.length > 0 &&
       editedItem.value.number &&
       editedItem.value.name &&
-      editedItem.value.level
+      String(editedItem.value.description || "").trim() &&
+      editedItem.value.level &&
+      editedItem.value.effectiveDate
   );
 });
 
@@ -264,7 +271,7 @@ const save = () => {
     universityOutcomeIds: editedItem.value.universityOutcomeIds || [],
     number: editedItem.value.number,
     name: editedItem.value.name,
-    description: editedItem.value.description || null,
+    description: String(editedItem.value.description || "").trim(),
     level: editedItem.value.level,
     effectiveDate: editedItem.value.effectiveDate || null,
     endDate: editedItem.value.endDate || null,
@@ -399,8 +406,16 @@ onMounted(async () => {
                     multiple
                     chips
                     closable-chips
+                    required
+                    :error="formErrors.universityOutcomeIds"
+                    :error-messages="
+                      formErrors.universityOutcomeIds
+                        ? 'At least one University Outcome is required'
+                        : ''
+                    "
                     :disabled="!editedItem.departmentId"
                     clearable
+                    @update:model-value="formErrors.universityOutcomeIds = false"
                   ></v-autocomplete>
                 </v-col>
                 <v-col cols="12">
@@ -427,6 +442,10 @@ onMounted(async () => {
                   <v-textarea
                     v-model="editedItem.description"
                     label="Description"
+                    required
+                    :error="formErrors.description"
+                    :error-messages="formErrors.description ? 'Description is required' : ''"
+                    @update:model-value="formErrors.description = false"
                   ></v-textarea>
                 </v-col>
                 <v-col cols="12">
@@ -445,6 +464,10 @@ onMounted(async () => {
                     v-model="editedItem.effectiveDate"
                     label="Effective Date"
                     type="date"
+                    required
+                    :error="formErrors.effectiveDate"
+                    :error-messages="formErrors.effectiveDate ? 'Effective Date is required' : ''"
+                    @update:model-value="formErrors.effectiveDate = false"
                   ></v-text-field>
                 </v-col>
                 <v-col cols="12" sm="6">
