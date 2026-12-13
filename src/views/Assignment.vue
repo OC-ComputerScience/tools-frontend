@@ -41,14 +41,15 @@ const isDean = computed(() => hasRole("dean"));
 
 const visibleDepartments = computed(() => {
   const userId = Number(user.value?.id || user.value?.userId);
+  if (isDepartmentChair.value) {
+    return departments.value.filter((department) => Number(department.chairUserId) === userId);
+  }
   if (isDean.value) {
     return departments.value.filter(
       (department) => Number(department.college?.deanUserId) === userId
     );
   }
-  if (isDepartmentChair.value) {
-    return departments.value.filter((department) => Number(department.chairUserId) === userId);
-  }
+  // Provost and other roles see all departments
   return departments.value;
 });
 

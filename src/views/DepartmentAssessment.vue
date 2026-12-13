@@ -29,27 +29,22 @@ const hasRole = (roleName) => {
 
 const isDepartmentChair = computed(() => hasRole("department chair"));
 const isDean = computed(() => hasRole("dean"));
-const isProvost = computed(() => hasRole("provost"));
 
 const visibleDepartments = computed(() => {
   const userId = Number(user.value?.id || user.value?.userId);
-  if (isProvost.value) {
-    return departments.value.filter(
-      (department) => Number(department.university?.provostUserId) === userId
-    );
+  if (isDepartmentChair.value) {
+    return departments.value.filter((department) => Number(department.chairUserId) === userId);
   }
   if (isDean.value) {
     return departments.value.filter(
       (department) => Number(department.college?.deanUserId) === userId
     );
   }
-  if (isDepartmentChair.value) {
-    return departments.value.filter((department) => Number(department.chairUserId) === userId);
-  }
+  // Provost and other roles see all departments
   return departments.value;
 });
 
-const restrictsDepartments = computed(() => isProvost.value || isDean.value || isDepartmentChair.value);
+const restrictsDepartments = computed(() => isDean.value || isDepartmentChair.value);
 
 const lockedDepartment = computed(() =>
   restrictsDepartments.value && visibleDepartments.value.length === 1
