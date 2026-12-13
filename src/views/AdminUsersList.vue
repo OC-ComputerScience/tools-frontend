@@ -11,6 +11,9 @@ const editedUser = ref({});
 const selectedRoleIds = ref([]);
 const searchTerm = ref("");
 const selectedRoleFilter = ref(null);
+const sortedRoles = computed(() =>
+  [...roles.value].sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")))
+);
 const importDialog = ref(false);
 const importFile = ref(null);
 const importResults = ref(null);
@@ -40,7 +43,7 @@ const openDialog = (user) => {
   editedUser.value = { ...user };
   // Extract role IDs from the user's roles array
   selectedRoleIds.value = user.roles
-    ? user.roles.map((role) => role.id)
+    ? user.roles.map((role) => Number(role.id))
     : [];
   dialog.value = true;
 };
@@ -275,17 +278,16 @@ onMounted(() => {
             ></v-checkbox>
             <div class="mt-4">
               <div class="text-body-2 font-weight-medium mb-2">Roles</div>
-              <div style="max-height: 200px; overflow-y: auto;">
-                <v-checkbox
-                  v-for="role in roles"
-                  :key="role.id"
-                  v-model="selectedRoleIds"
-                  :value="role.id"
-                  :label="`${role.name} - ${role.description}`"
-                  density="compact"
-                  hide-details
-                ></v-checkbox>
-              </div>
+              <v-checkbox
+                v-for="role in sortedRoles"
+                :key="role.id"
+                v-model="selectedRoleIds"
+                :value="Number(role.id)"
+                :label="role.description ? `${role.name} - ${role.description}` : role.name"
+                density="compact"
+                hide-details
+                class="mb-1"
+              ></v-checkbox>
             </div>
           </v-card-text>
           <v-card-actions>

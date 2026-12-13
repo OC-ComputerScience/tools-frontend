@@ -3,7 +3,7 @@ import { ref, computed, watch, onMounted } from "vue";
 import DepartmentServices from "../services/departmentServices";
 import SemesterServices from "../services/semesterServices";
 import DepartmentAssessmentServices from "../services/departmentAssessmentServices";
-import DepartmentOutcomeServices from "../services/departmentOutcomeServices";
+import MajorOutcomeServices from "../services/majorOutcomeServices";
 import AssignmentServices from "../services/assignmentServices";
 import UserServices from "../services/userServices";
 import Utils from "../config/utils";
@@ -15,7 +15,7 @@ const loading = ref(false);
 const exporting = ref(false);
 const departments = ref([]);
 const semesters = ref([]);
-const outcomes = ref([]);
+const degrees = ref([]);
 const departmentId = ref(null);
 const semesterIds = ref([]);
 const errorMessage = ref("");
@@ -62,12 +62,23 @@ const departmentLabel = (department) => {
   return department.name || "";
 };
 
+const degreeLabel = (degree) => {
+  if (!degree) return "";
+  if (degree.name) return degree.name;
+  return `${degree.description || ""}${degree.type ? ` (${degree.type})` : ""}`.trim();
+};
+
 const outcomeLabel = (outcome) => {
   if (!outcome) return "";
   return outcome.number ? `${outcome.number} - ${outcome.name}` : outcome.name;
 };
 
-const scoreColumns = computed(() => outcomes.value.find((outcome) => outcome.scoreColumns?.length)?.scoreColumns || []);
+const scoreColumns = computed(() =>
+  degrees.value.find((degree) => degree.scoreColumns?.length)?.scoreColumns ||
+  degrees.value.find((degree) => degree.outcomes?.some((outcome) => outcome.scoreColumns?.length))
+    ?.outcomes?.find((outcome) => outcome.scoreColumns?.length)?.scoreColumns ||
+  []
+);
 
 const headers = computed(() => [
   { title: "Outcome", key: "name", sortable: true },
@@ -84,6 +95,7 @@ const headers = computed(() => [
 
 const detailsDialog = ref(false);
 const selectedOutcome = ref(null);
+const selectedDegree = ref(null);
 
 const assignmentHeaders = computed(() => {
   const columns = selectedOutcome.value?.scoreColumns || scoreColumns.value;
@@ -124,7 +136,7 @@ const downloadReport = async () => {
   errorMessage.value = "";
   try {
     const [outcomeResponse, assignmentResponse] = await Promise.all([
-      DepartmentOutcomeServices.getByDepartmentId(departmentId.value),
+      MajorOutcomeServices.getByDepartmentId(departmentId.value),
       AssignmentServices.getByDepartmentId(departmentId.value),
     ]);
     const department = selectedDepartment.value;
@@ -136,7 +148,7 @@ const downloadReport = async () => {
       semesterName: selectedSemesterName.value,
       semesterStartDates: selectedSemesters.value.map((semester) => semester.startDate),
       outcomes: outcomeResponse.data || [],
-      assessmentOutcomes: outcomes.value,
+      assessmentDegrees: degrees.value,
       assignments: assignmentResponse.data || [],
     });
     const code = department.code || department.id;
@@ -164,7 +176,8 @@ const scorePercent = (item, key) => {
   return `${percent}%`;
 };
 
-const openDetails = (outcome) => {
+const openDetails = (degree, outcome) => {
+  selectedDegree.value = degree;
   selectedOutcome.value = outcome;
   detailsDialog.value = true;
 };
@@ -237,17 +250,17 @@ const loadSemesters = () => {
 
 const loadAssessment = () => {
   if (!canLoad.value) {
-    outcomes.value = [];
+    degrees.value = [];
     return;
   }
   loading.value = true;
   errorMessage.value = "";
   DepartmentAssessmentServices.getForDepartmentSemester(departmentId.value, semesterIds.value)
     .then((response) => {
-      outcomes.value = response.data || [];
+      degrees.value = response.data || [];
     })
     .catch((error) => {
-      outcomes.value = [];
+      degrees.value = [];
       errorMessage.value = error.response?.data?.message || "Error loading department assessment";
     })
     .finally(() => {
@@ -321,9 +334,33 @@ onMounted(async () => {
         {{ errorMessage }}
       </v-alert>
 
-      <v-card>
+      <v-progress-linear v-if="loading" indeterminate class="mb-4"></v-progress-linear>
+
+      <div v-if="!loading && !degrees.length && canLoad" class="text-medium-emphasis mb-4">
+        No degree outcomes found for this department.
+      </div>
+
+      <v-card
+        v-for="degree in degrees"
+        :key="degree.id"
+        class="mb-4"
+      >
+        <v-card-title class="d-flex flex-wrap align-center justify-space-between ga-2">
+          <span>{{ degreeLabel(degree) }}</span>
+          <span class="text-body-1 font-weight-regular">
+            <span v-if="degree.averageScore != null">{{ degree.averageScore }}</span>
+            <span v-if="degree.scoreDescription"> - {{ degree.scoreDescription }}</span>
+            <span v-if="degree.gradeCount != null" class="text-medium-emphasis">
+              ({{ degree.gradeCount }} student scores)
+            </span>
+          </span>
+        </v-card-title>
         <v-card-text>
-          <v-data-table :headers="headers" :items="outcomes" :loading="loading">
+          <v-data-table
+            :headers="headers"
+            :items="degree.outcomes || []"
+            :items-per-page="-1"
+          >
             <template v-slot:[`item.name`]="{ item }">
               {{ outcomeLabel(item) }}
             </template>
@@ -339,7 +376,7 @@ onMounted(async () => {
               {{ scorePercent(item, column.key) }}
             </template>
             <template v-slot:item.actions="{ item }">
-              <v-icon small title="Details" @click="openDetails(item)">mdi-text-box-search-outline</v-icon>
+              <v-icon small title="Details" @click="openDetails(degree, item)">mdi-text-box-search-outline</v-icon>
             </template>
           </v-data-table>
         </v-card-text>
@@ -348,6 +385,7 @@ onMounted(async () => {
       <v-dialog v-model="detailsDialog" max-width="1200px">
         <v-card>
           <v-card-title>
+            <span v-if="selectedDegree">{{ degreeLabel(selectedDegree) }} — </span>
             {{ outcomeLabel(selectedOutcome) }}
             <span v-if="selectedSemesterName"> — {{ selectedSemesterName }}</span>
           </v-card-title>

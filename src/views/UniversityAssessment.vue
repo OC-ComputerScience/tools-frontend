@@ -102,8 +102,27 @@ const collegeHeaders = [
   { title: "Student Scores", key: "gradeCount", sortable: true },
 ];
 
+const degreeHeaders = [
+  { title: "Degree", key: "name", sortable: true },
+  { title: "Department", key: "departmentName", sortable: true },
+  { title: "College", key: "collegeName", sortable: true },
+  { title: "Assessment Score", key: "averageScore", sortable: true },
+  { title: "Student Scores", key: "gradeCount", sortable: true },
+];
+
 const detailsDialog = ref(false);
 const selectedOutcome = ref(null);
+
+const selectedOutcomeDegrees = computed(() => {
+  const colleges = selectedOutcome.value?.colleges || [];
+  return colleges.flatMap((college) =>
+    (college.degrees || []).map((degree) => ({
+      ...degree,
+      id: `${college.id}-${degree.id}`,
+      collegeName: college.name,
+    }))
+  );
+});
 
 const selectedSemesterName = computed(() =>
   semesters.value
@@ -289,6 +308,20 @@ onMounted(async () => {
             <span v-if="selectedSemesterName"> — {{ selectedSemesterName }}</span>
           </v-card-title>
           <v-card-text>
+            <div class="text-subtitle-1 mb-2">Degrees</div>
+            <v-data-table
+              class="mb-6"
+              :headers="degreeHeaders"
+              :items="selectedOutcomeDegrees"
+              item-value="id"
+              :items-per-page="-1"
+            >
+              <template v-slot:[`item.averageScore`]="{ item }">
+                {{ item.averageScore == null ? "" : item.averageScore }}
+              </template>
+            </v-data-table>
+
+            <div class="text-subtitle-1 mb-2">Colleges</div>
             <v-data-table
               :headers="collegeHeaders"
               :items="selectedOutcome?.colleges || []"

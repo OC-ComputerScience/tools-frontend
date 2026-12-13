@@ -27,6 +27,12 @@ const levelLabel = (level) => {
   return level || "";
 };
 
+const degreeLabel = (degree) => {
+  if (!degree) return "";
+  if (degree.name) return degree.name;
+  return `${degree.description || ""}${degree.type ? ` (${degree.type})` : ""}`.trim();
+};
+
 const outcomeLabel = (outcome) => {
   if (!outcome) return "";
   return outcome.number ? `${outcome.number} - ${outcome.name}` : outcome.name || "";
@@ -54,7 +60,7 @@ const ensureSpace = (doc, y, needed, redrawHeader) => {
   const pageHeight = doc.internal.pageSize.getHeight();
   if (y + needed <= pageHeight - pageBottom) return y;
   doc.addPage();
-  return redrawHeader(margin);
+  return redrawHeader ? redrawHeader(margin) : margin;
 };
 
 const drawTable = (doc, startY, columns) => {
@@ -125,6 +131,43 @@ const drawSection = (doc, y, title, intro) => {
   return y + lines.length * 4.6 + 3;
 };
 
+const drawDegreeHeading = (doc, y, title) => {
+  const pageHeight = doc.internal.pageSize.getHeight();
+  if (y > pageHeight - 28) {
+    doc.addPage();
+    y = margin;
+  }
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(11);
+  doc.text(title, margin, y);
+  return y + 5;
+};
+
+const majorIdOf = (outcome) =>
+  Number(outcome?.majorId ?? outcome?.major?.id);
+
+const groupOutcomesByDegree = (outcomes) => {
+  const groups = new Map();
+  for (const outcome of outcomes) {
+    const major = outcome.major || {};
+    const majorId = majorIdOf(outcome);
+    if (!Number.isFinite(majorId)) continue;
+    if (!groups.has(majorId)) {
+      groups.set(majorId, {
+        id: majorId,
+        description: major.description || "",
+        type: major.type || null,
+        name: degreeLabel(major),
+        outcomes: [],
+      });
+    }
+    groups.get(majorId).outcomes.push(outcome);
+  }
+  return [...groups.values()].sort((a, b) =>
+    String(a.name || "").localeCompare(String(b.name || ""))
+  );
+};
+
 export const buildDepartmentAssessmentPdf = ({
   universityName = "",
   collegeName = "",
@@ -134,6 +177,7 @@ export const buildDepartmentAssessmentPdf = ({
   semesterStartDate = "",
   semesterStartDates = [],
   outcomes = [],
+  assessmentDegrees = [],
   assessmentOutcomes = [],
   assignments = [],
 }) => {
@@ -168,19 +212,27 @@ export const buildDepartmentAssessmentPdf = ({
       : true
   );
   const activeOutcomeIds = new Set(activeOutcomes.map((outcome) => Number(outcome.id)));
-  const activeAssessmentOutcomes = assessmentOutcomes.filter((outcome) =>
-    activeOutcomeIds.has(Number(outcome.id))
-  );
-  const assessmentByOutcomeId = new Map(
-    activeAssessmentOutcomes.map((outcome) => [Number(outcome.id), outcome])
-  );
+  const outcomeDegrees = groupOutcomesByDegree(activeOutcomes);
+
+  const assessmentByOutcomeId = new Map();
+  const degreesForAssessment = assessmentDegrees.length
+    ? assessmentDegrees
+    : groupOutcomesByDegree(assessmentOutcomes);
+  for (const degree of degreesForAssessment) {
+    for (const outcome of degree.outcomes || []) {
+      if (activeOutcomeIds.has(Number(outcome.id))) {
+        assessmentByOutcomeId.set(Number(outcome.id), outcome);
+      }
+    }
+  }
+
   const assignmentById = new Map(assignments.map((assignment) => [Number(assignment.id), assignment]));
 
   y = drawSection(
     doc,
     y,
-    "1. Department Outcomes",
-    `These are the learning outcomes for the ${departmentName} for ${semesterName} semester. These outcomes represent the main learning the department expects to happen by students in its majors. Each outcome is listed with its level, linked university outcomes, and description. These outcomes are assessed by assignments in the courses in this department.`
+    "1. Degree Outcomes",
+    `These are the degree learning outcomes for the ${departmentName} for ${semesterName} semester. Outcomes are grouped by degree. Each outcome is listed with its level, linked university outcomes, and description. These outcomes are assessed by assignments in the courses in this department.`
   );
   const outcomeColumns = [
     { title: "Number", key: "number", width: 22 },
@@ -189,46 +241,76 @@ export const buildDepartmentAssessmentPdf = ({
     { title: "University Outcomes", key: "universityOutcomes", width: 70 },
     { title: "Description", key: "description", width: 76 },
   ];
-  const writeOutcomes = drawTable(doc, y, outcomeColumns);
-  y = writeOutcomes(
-    activeOutcomes.map((outcome) => ({
-      number: outcome.number,
-      name: outcome.name,
-      level: levelLabel(outcome.level),
-      universityOutcomes: (outcome.universityOutcomes || []).map(universityOutcomeLabel).join("; "),
-      description: outcome.description || "",
-    }))
-  );
-  y += 8;
+  for (const degree of outcomeDegrees) {
+    y = drawDegreeHeading(doc, y, degreeLabel(degree) || "Degree");
+    const writeOutcomes = drawTable(doc, y, outcomeColumns);
+    y = writeOutcomes(
+      degree.outcomes.map((outcome) => ({
+        number: outcome.number,
+        name: outcome.name,
+        level: levelLabel(outcome.level),
+        universityOutcomes: (outcome.universityOutcomes || []).map(universityOutcomeLabel).join("; "),
+        description: outcome.description || "",
+      }))
+    );
+    y += 6;
+  }
+  if (!outcomeDegrees.length) {
+    const writeOutcomes = drawTable(doc, y, outcomeColumns);
+    y = writeOutcomes([]);
+  }
+  y += 4;
 
   y = drawSection(
     doc,
     y,
     "2. Assessment Scores",
-    `These are the Assessment Scores for ${departmentName} for ${semesterName}. Each outcome receives an Assessment Score based on the student scores on the assignments assigned to the outcome. The Assessment Score is the average student assignment score for that outcome after the student assignment score is converted to the Assessment Score scale. Student Scores is the number of student assignment scores included in the average.`
+    `These are the Assessment Scores for ${departmentName} for ${semesterName}. Scores are grouped by degree. Each outcome receives an Assessment Score based on the student scores on the assignments assigned to the outcome. The Assessment Score is the average student assignment score for that outcome after the student assignment score is converted to the Assessment Score scale. Student Scores is the number of student assignment scores included in the average.`
   );
   const scoreColumns = [
     { title: "Outcome", key: "outcome", width: 140 },
     { title: "Assessment Score", key: "averageScore", width: 70 },
     { title: "Student Scores", key: "gradeCount", width: 42 },
   ];
-  const writeScores = drawTable(doc, y, scoreColumns);
-  const scoreRows = (activeAssessmentOutcomes.length ? activeAssessmentOutcomes : activeOutcomes).map((outcome) => {
-    const assessment = assessmentByOutcomeId.get(Number(outcome.id)) || outcome;
-    return {
-      outcome: outcomeLabel(outcome),
-      averageScore: scoreText(assessment.averageScore, assessment.scoreDescription),
-      gradeCount: assessment.gradeCount == null ? "" : String(assessment.gradeCount),
-    };
-  });
-  y = writeScores(scoreRows);
-  y += 8;
+  const assessmentDegreeRows = degreesForAssessment
+    .map((degree) => {
+      const outcomesForDegree = (degree.outcomes || []).filter((outcome) =>
+        activeOutcomeIds.has(Number(outcome.id))
+      );
+      if (!outcomesForDegree.length && activeOutcomeIds.size) return null;
+      const rows = (outcomesForDegree.length ? outcomesForDegree : degree.outcomes || []).map((outcome) => {
+        const assessment = assessmentByOutcomeId.get(Number(outcome.id)) || outcome;
+        return {
+          outcome: outcomeLabel(outcome),
+          averageScore: scoreText(assessment.averageScore, assessment.scoreDescription),
+          gradeCount: assessment.gradeCount == null ? "" : String(assessment.gradeCount),
+        };
+      });
+      return { degree, rows };
+    })
+    .filter(Boolean);
+
+  for (const { degree, rows } of assessmentDegreeRows) {
+    const summary = scoreText(degree.averageScore, degree.scoreDescription);
+    const heading = summary
+      ? `${degreeLabel(degree)} — ${summary}`
+      : degreeLabel(degree) || "Degree";
+    y = drawDegreeHeading(doc, y, heading);
+    const writeScores = drawTable(doc, y, scoreColumns);
+    y = writeScores(rows);
+    y += 6;
+  }
+  if (!assessmentDegreeRows.length) {
+    const writeScores = drawTable(doc, y, scoreColumns);
+    y = writeScores([]);
+  }
+  y += 4;
 
   y = drawSection(
     doc,
     y,
     "3. Assignments Used for Assessment",
-    "These are the assignments linked to the department outcomes and included in the assessment. Core assessment assignments are not included."
+    "These are the assignments linked to the degree outcomes and included in the assessment. Assignments are grouped by degree. Core assessment assignments are not included."
   );
   const assignmentColumns = [
     { title: "Outcome", key: "outcome", width: 32 },
@@ -240,34 +322,49 @@ export const buildDepartmentAssessmentPdf = ({
     { title: "Assessment Score", key: "averageScore", width: 30 },
     { title: "Student Scores", key: "gradeCount", width: 28 },
   ];
-  const writeAssignments = drawTable(doc, y, assignmentColumns);
-  const assignmentRows = [];
-  const sourceOutcomes = activeAssessmentOutcomes.length ? activeAssessmentOutcomes : activeOutcomes;
-  sourceOutcomes.forEach((outcome) => {
-    (outcome.assignments || []).forEach((row) => {
-      const assignment = assignmentById.get(assignmentIdFromRow(row));
-      const course = assignment?.course;
-      const courseLabel = course
-        ? course.description
-          ? `${course.number} - ${course.description}`
-          : course.number
-        : row.courseNumber || "";
-      const section = row.courseSection
-        ? `${row.semesterName ? `${row.semesterName} ` : ""}${row.courseNumber || ""}-${row.courseSection}`
-        : "";
-      assignmentRows.push({
-        outcome: outcomeLabel(outcome),
-        course: courseLabel,
-        section,
-        name: assignment?.name || row.name || "",
-        totalPoints: assignment?.totalPoints == null ? "" : String(assignment.totalPoints),
-        description: assignment?.description || "",
-        averageScore: row.averageScore == null ? "" : String(row.averageScore),
-        gradeCount: row.gradeCount == null ? "" : String(row.gradeCount),
+
+  let wroteAssignments = false;
+  for (const degree of degreesForAssessment) {
+    const outcomesForDegree = (degree.outcomes || []).filter((outcome) =>
+      activeOutcomeIds.size ? activeOutcomeIds.has(Number(outcome.id)) : true
+    );
+    const assignmentRows = [];
+    outcomesForDegree.forEach((outcome) => {
+      const assessment = assessmentByOutcomeId.get(Number(outcome.id)) || outcome;
+      (assessment.assignments || outcome.assignments || []).forEach((row) => {
+        const assignment = assignmentById.get(assignmentIdFromRow(row));
+        const course = assignment?.course;
+        const courseLabel = course
+          ? course.description
+            ? `${course.number} - ${course.description}`
+            : course.number
+          : row.courseNumber || "";
+        const section = row.courseSection
+          ? `${row.semesterName ? `${row.semesterName} ` : ""}${row.courseNumber || ""}-${row.courseSection}`
+          : "";
+        assignmentRows.push({
+          outcome: outcomeLabel(outcome),
+          course: courseLabel,
+          section,
+          name: assignment?.name || row.name || "",
+          totalPoints: assignment?.totalPoints == null ? "" : String(assignment.totalPoints),
+          description: assignment?.description || "",
+          averageScore: row.averageScore == null ? "" : String(row.averageScore),
+          gradeCount: row.gradeCount == null ? "" : String(row.gradeCount),
+        });
       });
     });
-  });
-  writeAssignments(assignmentRows);
+    if (!assignmentRows.length) continue;
+    wroteAssignments = true;
+    y = drawDegreeHeading(doc, y, degreeLabel(degree) || "Degree");
+    const writeAssignments = drawTable(doc, y, assignmentColumns);
+    y = writeAssignments(assignmentRows);
+    y += 6;
+  }
+  if (!wroteAssignments) {
+    const writeAssignments = drawTable(doc, y, assignmentColumns);
+    writeAssignments([]);
+  }
 
   return doc;
 };
