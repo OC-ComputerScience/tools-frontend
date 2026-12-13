@@ -11,6 +11,9 @@ const editedMenuOption = ref({});
 const selectedRoleIds = ref([]);
 const defaultMenuOption = ref({ option: "", routeName: "" });
 const roleFilter = ref("");
+const sortedRoles = computed(() =>
+  [...roles.value].sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")))
+);
 const filteredMenuOptions = computed(() => {
   if (!roleFilter.value) return menuOptions.value;
   return menuOptions.value.filter((menuOption) => {
@@ -43,7 +46,7 @@ const openDialog = (menuOption = null) => {
   editedMenuOption.value = menuOption ? { ...menuOption } : { ...defaultMenuOption.value };
   // Extract role IDs from the menuOption's roles array
   selectedRoleIds.value = menuOption && menuOption.roles
-    ? menuOption.roles.map((role) => role.id)
+    ? menuOption.roles.map((role) => Number(role.id))
     : [];
   dialog.value = true;
 };
@@ -132,7 +135,7 @@ onMounted(() => {
         <v-col cols="12" sm="6" md="4">
           <v-select
             v-model="roleFilter"
-            :items="roles"
+            :items="sortedRoles"
             item-title="name"
             item-value="id"
             label="Filter by Role"
@@ -199,17 +202,16 @@ onMounted(() => {
             ></v-text-field>
             <div class="mt-4">
               <div class="text-body-2 font-weight-medium mb-2">Assign Roles</div>
-              <div style="max-height: 200px; overflow-y: auto;">
-                <v-checkbox
-                  v-for="role in roles"
-                  :key="role.id"
-                  v-model="selectedRoleIds"
-                  :value="role.id"
-                  :label="`${role.name} - ${role.description}`"
-                  density="compact"
-                  hide-details
-                ></v-checkbox>
-              </div>
+              <v-checkbox
+                v-for="role in sortedRoles"
+                :key="role.id"
+                v-model="selectedRoleIds"
+                :value="Number(role.id)"
+                :label="role.description ? `${role.name} - ${role.description}` : role.name"
+                density="compact"
+                hide-details
+                class="mb-1"
+              ></v-checkbox>
             </div>
           </v-card-text>
           <v-card-actions>

@@ -88,6 +88,13 @@ const departmentHeaders = [
   { title: "Student Scores", key: "gradeCount", sortable: true },
 ];
 
+const degreeHeaders = [
+  { title: "Degree", key: "name", sortable: true },
+  { title: "Department", key: "departmentName", sortable: true },
+  { title: "Assessment Score", key: "averageScore", sortable: true },
+  { title: "Student Scores", key: "gradeCount", sortable: true },
+];
+
 const detailsDialog = ref(false);
 const selectedOutcome = ref(null);
 
@@ -270,6 +277,20 @@ onMounted(async () => {
             <span v-if="selectedSemesterName"> — {{ selectedSemesterName }}</span>
           </v-card-title>
           <v-card-text>
+            <div class="text-subtitle-1 mb-2">Degrees</div>
+            <v-data-table
+              class="mb-6"
+              :headers="degreeHeaders"
+              :items="selectedOutcome?.degrees || []"
+              item-value="id"
+              :items-per-page="-1"
+            >
+              <template v-slot:[`item.averageScore`]="{ item }">
+                {{ item.averageScore == null ? "" : item.averageScore }}
+              </template>
+            </v-data-table>
+
+            <div class="text-subtitle-1 mb-2">Departments</div>
             <v-data-table
               :headers="departmentHeaders"
               :items="selectedOutcome?.departments || []"

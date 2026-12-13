@@ -17,8 +17,10 @@ import University from './views/University.vue';
 import UniversityCourse from './views/UniversityCourse.vue';
 import UniversityOutcome from './views/UniversityOutcome.vue';
 import Department from './views/Department.vue';
+import Major from './views/Major.vue';
 import College from './views/College.vue';
 import DepartmentOutcome from './views/DepartmentOutcome.vue';
+import MajorOutcome from './views/MajorOutcome.vue';
 import DepartmentAssessment from './views/DepartmentAssessment.vue';
 import CoreAssessment from './views/CoreAssessment.vue';
 import CollegeOutcome from './views/CollegeOutcome.vue';
@@ -127,6 +129,11 @@ const router = createRouter({
       component: Department
     },
     {
+      path: '/degrees',
+      name: 'Degrees',
+      component: Major
+    },
+    {
       path: '/colleges',
       name: 'Colleges',
       component: College
@@ -135,6 +142,11 @@ const router = createRouter({
       path: '/department-outcomes',
       name: 'Department Outcomes',
       component: DepartmentOutcome
+    },
+    {
+      path: '/major-outcomes',
+      name: 'Major Outcomes',
+      component: MajorOutcome
     },
     {
       path: '/department-assessment',
