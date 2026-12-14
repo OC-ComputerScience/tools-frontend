@@ -22,7 +22,9 @@ const majorOutcomes = ref([]);
 const universityOutcomes = ref([]);
 const selectedDepartmentId = ref(null);
 const outcomeSource = ref("degree");
-const selectedMajorId = ref(null);
+const addMajorId = ref(null);
+const addMajorOutcomeId = ref(null);
+const linkedMajorOutcomeIds = ref([]);
 const user = ref(null);
 
 const outcomeSourceOptions = [
@@ -49,7 +51,6 @@ const visibleDepartments = computed(() => {
       (department) => Number(department.college?.deanUserId) === userId
     );
   }
-  // Provost and other roles see all departments
   return departments.value;
 });
 
@@ -94,9 +95,19 @@ const majorOutcomeLabel = (outcome) => {
   return degree ? `${degree}: ${base}` : base;
 };
 
+const assignmentMajorOutcomes = (item) => {
+  if (!item) return [];
+  if (Array.isArray(item.majorOutcomes) && item.majorOutcomes.length) {
+    return item.majorOutcomes;
+  }
+  if (item.majorOutcome) return [item.majorOutcome];
+  return [];
+};
+
 const assignmentOutcomeLabel = (item) => {
   if (!item) return "";
-  if (item.majorOutcomeId || item.majorOutcome) return majorOutcomeLabel(item.majorOutcome);
+  const outcomes = assignmentMajorOutcomes(item);
+  if (outcomes.length) return outcomes.map(majorOutcomeLabel).join("; ");
   return outcomeLabel(item.universityOutcome);
 };
 
@@ -116,7 +127,6 @@ const editedItem = ref({
   totalPoints: null,
   description: "",
   coreAssessment: false,
-  majorOutcomeId: null,
   universityOutcomeId: null,
 });
 const defaultItem = {
@@ -126,7 +136,6 @@ const defaultItem = {
   totalPoints: null,
   description: "",
   coreAssessment: false,
-  majorOutcomeId: null,
   universityOutcomeId: null,
 };
 
@@ -135,9 +144,10 @@ const formErrors = ref({
   name: false,
   totalPoints: false,
   description: false,
-  majorId: false,
-  majorOutcomeId: false,
+  majorOutcomeIds: false,
   universityOutcomeId: false,
+  addMajorId: false,
+  addMajorOutcomeId: false,
 });
 
 const hasTotalPoints = computed(() => {
@@ -158,7 +168,7 @@ const isFormValid = computed(() => {
   if (editedItem.value.coreAssessment || outcomeSource.value === "university") {
     return Boolean(editedItem.value.universityOutcomeId);
   }
-  return Boolean(selectedMajorId.value && editedItem.value.majorOutcomeId);
+  return linkedMajorOutcomeIds.value.length > 0;
 });
 
 const majorsForDepartment = computed(() => {
@@ -169,11 +179,27 @@ const majorsForDepartment = computed(() => {
   );
 });
 
-const outcomesForSelectedDegree = computed(() => {
-  const majorId = Number(selectedMajorId.value);
+const outcomesForAddDegree = computed(() => {
+  const majorId = Number(addMajorId.value);
   if (!majorId) return [];
   return majorOutcomes.value.filter((outcome) => Number(outcome.majorId ?? outcome.major?.id) === majorId);
 });
+
+const linkedMajorOutcomes = computed(() =>
+  linkedMajorOutcomeIds.value
+    .map((id) => majorOutcomes.value.find((outcome) => Number(outcome.id) === Number(id)))
+    .filter(Boolean)
+    .map((outcome) => ({
+      id: Number(outcome.id),
+      degree: degreeLabel(outcome.major),
+      outcome: outcomeLabel(outcome),
+      description: outcome.description || "",
+    }))
+);
+
+const canAddMajorOutcomeLink = computed(
+  () => Boolean(addMajorId.value && addMajorOutcomeId.value)
+);
 
 const universityOutcomesForDepartment = computed(() => {
   const department = departments.value.find(
@@ -274,27 +300,28 @@ const initialize = () => {
 };
 
 const resetOutcomeSelections = () => {
-  editedItem.value.majorOutcomeId = null;
   editedItem.value.universityOutcomeId = null;
-  selectedMajorId.value = null;
+  linkedMajorOutcomeIds.value = [];
+  addMajorId.value = null;
+  addMajorOutcomeId.value = null;
 };
 
 const editItem = (item) => {
   editedIndex.value = assignments.value.indexOf(item);
   editedItem.value = Object.assign({}, item);
   editedItem.value.coreAssessment = Boolean(item.coreAssessment);
+  const outcomes = assignmentMajorOutcomes(item);
+  linkedMajorOutcomeIds.value = outcomes.map((outcome) => Number(outcome.id));
+  addMajorId.value = null;
+  addMajorOutcomeId.value = null;
   if (item.coreAssessment) {
     outcomeSource.value = "university";
-    selectedMajorId.value = null;
-  } else if (item.majorOutcomeId) {
+  } else if (outcomes.length) {
     outcomeSource.value = "degree";
-    selectedMajorId.value = item.majorOutcome?.majorId ?? item.majorOutcome?.major?.id ?? null;
   } else if (item.universityOutcomeId) {
     outcomeSource.value = "university";
-    selectedMajorId.value = null;
   } else {
     outcomeSource.value = "degree";
-    selectedMajorId.value = null;
   }
   dialog.value = true;
 };
@@ -322,7 +349,7 @@ const close = () => {
   editedItem.value = Object.assign({}, defaultItem);
   editedIndex.value = -1;
   outcomeSource.value = "degree";
-  selectedMajorId.value = null;
+  resetOutcomeSelections();
 };
 
 const save = () => {
@@ -335,7 +362,7 @@ const save = () => {
     totalPoints: Number(editedItem.value.totalPoints),
     description: String(editedItem.value.description || "").trim(),
     coreAssessment: isCore,
-    majorOutcomeId: useDegree ? editedItem.value.majorOutcomeId || null : null,
+    majorOutcomeIds: useDegree ? [...linkedMajorOutcomeIds.value] : [],
     universityOutcomeId: useDegree ? null : editedItem.value.universityOutcomeId || null,
   };
 
@@ -381,14 +408,36 @@ const onCoreAssessmentChange = (value) => {
 };
 
 const onOutcomeSourceChange = () => {
-  editedItem.value.majorOutcomeId = null;
   editedItem.value.universityOutcomeId = null;
-  selectedMajorId.value = null;
+  linkedMajorOutcomeIds.value = [];
+  addMajorId.value = null;
+  addMajorOutcomeId.value = null;
+  formErrors.value.majorOutcomeIds = false;
 };
 
-const onDegreeChange = () => {
-  editedItem.value.majorOutcomeId = null;
-  formErrors.value.majorId = false;
+const onAddDegreeChange = () => {
+  addMajorOutcomeId.value = null;
+  formErrors.value.addMajorId = false;
+};
+
+const addMajorOutcomeLink = () => {
+  const outcomeId = Number(addMajorOutcomeId.value);
+  if (!Number.isFinite(outcomeId)) {
+    formErrors.value.addMajorOutcomeId = true;
+    return;
+  }
+  if (!linkedMajorOutcomeIds.value.includes(outcomeId)) {
+    linkedMajorOutcomeIds.value = [...linkedMajorOutcomeIds.value, outcomeId];
+  }
+  formErrors.value.majorOutcomeIds = false;
+  addMajorId.value = null;
+  addMajorOutcomeId.value = null;
+};
+
+const removeMajorOutcomeLink = (outcomeId) => {
+  linkedMajorOutcomeIds.value = linkedMajorOutcomeIds.value.filter(
+    (id) => Number(id) !== Number(outcomeId)
+  );
 };
 
 const openDialog = () => {
@@ -397,7 +446,7 @@ const openDialog = () => {
   editedItem.value.departmentId = selectedDepartmentId.value;
   editedIndex.value = -1;
   outcomeSource.value = "degree";
-  selectedMajorId.value = null;
+  resetOutcomeSelections();
   dialog.value = true;
 };
 
@@ -405,12 +454,20 @@ watch(
   () => editedItem.value.departmentId,
   () => {
     if (!dialog.value) return;
+    const validIds = new Set(
+      majorsForDepartment.value.flatMap((major) =>
+        majorOutcomes.value
+          .filter((outcome) => Number(outcome.majorId ?? outcome.major?.id) === Number(major.id))
+          .map((outcome) => Number(outcome.id))
+      )
+    );
+    linkedMajorOutcomeIds.value = linkedMajorOutcomeIds.value.filter((id) => validIds.has(Number(id)));
     if (
-      selectedMajorId.value &&
-      !majorsForDepartment.value.some((major) => Number(major.id) === Number(selectedMajorId.value))
+      addMajorId.value &&
+      !majorsForDepartment.value.some((major) => Number(major.id) === Number(addMajorId.value))
     ) {
-      selectedMajorId.value = null;
-      editedItem.value.majorOutcomeId = null;
+      addMajorId.value = null;
+      addMajorOutcomeId.value = null;
     }
   }
 );
@@ -476,7 +533,7 @@ onMounted(async () => {
         </v-card-text>
       </v-card>
 
-      <v-dialog v-model="dialog" max-width="560px">
+      <v-dialog v-model="dialog" max-width="640px">
         <v-card>
           <v-card-title class="d-flex flex-column align-start">
             <span class="text-h5">{{ formTitle }}</span>
@@ -604,38 +661,87 @@ onMounted(async () => {
 
                   <template v-else>
                     <v-col cols="12">
+                      <div class="text-subtitle-2 mb-1">Degree Outcome Assignments</div>
+                      <v-alert
+                        v-if="formErrors.majorOutcomeIds"
+                        type="error"
+                        density="compact"
+                        variant="tonal"
+                        class="mb-2"
+                      >
+                        Add at least one degree outcome.
+                      </v-alert>
+                      <div v-if="linkedMajorOutcomes.length" class="outcome-link-list mb-3">
+                        <div class="outcome-link-header">
+                          <div class="outcome-link-degree">Degree</div>
+                          <div class="outcome-link-outcome">Outcome</div>
+                          <div class="outcome-link-actions"></div>
+                        </div>
+                        <div
+                          v-for="link in linkedMajorOutcomes"
+                          :key="link.id"
+                          class="outcome-link-row"
+                        >
+                          <div class="outcome-link-degree wrap-text">{{ link.degree }}</div>
+                          <div class="outcome-link-outcome">
+                            <div class="wrap-text">{{ link.outcome }}</div>
+                            <div v-if="link.description" class="text-caption wrap-text mt-1">
+                              {{ link.description }}
+                            </div>
+                          </div>
+                          <div class="outcome-link-actions">
+                            <v-btn
+                              icon
+                              variant="text"
+                              size="small"
+                              aria-label="Remove degree outcome"
+                              @click="removeMajorOutcomeLink(link.id)"
+                            >
+                              <v-icon size="small">mdi-delete</v-icon>
+                            </v-btn>
+                          </div>
+                        </div>
+                      </div>
+                      <div v-else class="text-caption mb-3">
+                        No degree outcomes linked yet.
+                      </div>
+                    </v-col>
+                    <v-col cols="12" md="5">
                       <v-autocomplete
-                        v-model="selectedMajorId"
+                        v-model="addMajorId"
                         :items="majorsForDepartment"
                         :item-title="degreeLabel"
                         item-value="id"
                         label="Degree"
-                        required
-                        :error="formErrors.majorId"
-                        :error-messages="formErrors.majorId ? 'Degree is required' : ''"
+                        :error="formErrors.addMajorId"
                         :disabled="!editedItem.departmentId"
                         clearable
-                        @update:model-value="onDegreeChange"
+                        @update:model-value="onAddDegreeChange"
                       ></v-autocomplete>
                     </v-col>
-                    <v-col cols="12">
+                    <v-col cols="12" md="5">
                       <v-autocomplete
-                        v-model="editedItem.majorOutcomeId"
-                        :items="outcomesForSelectedDegree"
+                        v-model="addMajorOutcomeId"
+                        :items="outcomesForAddDegree"
                         :item-title="outcomeLabel"
                         item-value="id"
                         label="Degree Outcome"
-                        required
-                        :error="formErrors.majorOutcomeId"
-                        :error-messages="
-                          formErrors.majorOutcomeId
-                            ? 'Degree Outcome is required'
-                            : ''
-                        "
-                        :disabled="!selectedMajorId"
+                        :error="formErrors.addMajorOutcomeId"
+                        :disabled="!addMajorId"
                         clearable
-                        @update:model-value="formErrors.majorOutcomeId = false"
+                        @update:model-value="formErrors.addMajorOutcomeId = false"
                       ></v-autocomplete>
+                    </v-col>
+                    <v-col cols="12" md="2" class="d-flex align-center">
+                      <v-btn
+                        color="primary"
+                        variant="outlined"
+                        block
+                        :disabled="!canAddMajorOutcomeLink"
+                        @click="addMajorOutcomeLink"
+                      >
+                        Add
+                      </v-btn>
                     </v-col>
                   </template>
                 </template>
@@ -676,5 +782,38 @@ onMounted(async () => {
 <style scoped>
 .v-data-table :deep(th) {
   font-weight: bold !important;
+}
+
+.outcome-link-list {
+  border: 1px solid #707070;
+}
+
+.outcome-link-header,
+.outcome-link-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 40px;
+  gap: 12px;
+  align-items: start;
+  padding: 8px 12px;
+}
+
+.outcome-link-header {
+  font-weight: 700;
+  border-bottom: 1px solid #707070;
+}
+
+.outcome-link-row + .outcome-link-row {
+  border-top: 1px solid #d0d0d0;
+}
+
+.outcome-link-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.wrap-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 </style>
