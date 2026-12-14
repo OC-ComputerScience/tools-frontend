@@ -4,6 +4,7 @@ import { ref, onMounted, onBeforeUnmount, computed, watch, nextTick } from "vue"
 import Utils from "../config/utils";
 import AuthServices from "../services/authServices";
 import MenuOptionServices from "../services/menuOptionServices";
+import RoleServices from "../services/roleServices";
 import UserServices from "../services/userServices";
 import { useRouter } from "vue-router";
 
@@ -14,18 +15,92 @@ const initials = ref("");
 const name = ref("");
 const logoURL = ref("");
 const allMenuOptions = ref([]);
+const allRoles = ref([]);
 const menuOptionsEl = ref(null);
 const barHeight = ref(64);
+const menuViewRoleId = ref(null);
+const profileMenuOpen = ref(false);
 let menuObserver;
+
+const isAdminUser = computed(() => {
+  if (!user.value) return false;
+  if (user.value.isAdmin === true) return true;
+  if (user.value.roles && Array.isArray(user.value.roles)) {
+    return user.value.roles.some(
+      (role) =>
+        Number(role.id) === 1 ||
+        (role.name || "").toLowerCase() === "admin"
+    );
+  }
+  return false;
+});
+
+const menuRoleChoices = computed(() => {
+  const roles = Array.isArray(allRoles.value) ? [...allRoles.value] : [];
+  return roles.sort((a, b) =>
+    String(a.name || "").localeCompare(String(b.name || ""))
+  );
+});
+
+const showMenuRoleSelect = computed(
+  () => isAdminUser.value && menuRoleChoices.value.length > 0
+);
+
+const applyDefaultMenuViewRole = () => {
+  if (!isAdminUser.value || !menuRoleChoices.value.length) {
+    menuViewRoleId.value = null;
+    return;
+  }
+  const stored = Utils.getStore("menuViewRoleId");
+  const storedId = stored == null || stored === "" ? null : Number(stored);
+  const hasStored = menuRoleChoices.value.some(
+    (role) => Number(role.id) === storedId
+  );
+  if (hasStored) {
+    menuViewRoleId.value = storedId;
+    return;
+  }
+  const adminRole = menuRoleChoices.value.find(
+    (role) =>
+      Number(role.id) === 1 || (role.name || "").toLowerCase() === "admin"
+  );
+  menuViewRoleId.value = Number((adminRole || menuRoleChoices.value[0]).id);
+  Utils.setStore("menuViewRoleId", menuViewRoleId.value);
+};
+
+const onMenuViewRoleChange = (roleId) => {
+  menuViewRoleId.value = roleId == null || roleId === "" ? null : Number(roleId);
+  if (menuViewRoleId.value != null) {
+    Utils.setStore("menuViewRoleId", menuViewRoleId.value);
+  } else {
+    Utils.removeItem("menuViewRoleId");
+  }
+};
+
+const loadRoles = async () => {
+  if (!isAdminUser.value) {
+    allRoles.value = [];
+    return;
+  }
+  try {
+    const response = await RoleServices.getAllRoles();
+    allRoles.value = response.data || [];
+  } catch (error) {
+    console.error("Error loading roles:", error);
+    allRoles.value = Array.isArray(user.value?.roles) ? [...user.value.roles] : [];
+  }
+  applyDefaultMenuViewRole();
+};
 
 const resetMenu = async () => {
   user.value = null;
   user.value = Utils.getStore("user");
   if (user.value) {
-    initials.value = user.value.fName[0] + user.value.lName[0];
-    name.value = user.value.fName + " " + user.value.lName;
-    
-    // If user doesn't have roles, refresh user data
+    const first = user.value.fName?.[0] || "";
+    const last = user.value.lName?.[0] || "";
+    initials.value = `${first}${last}`.toUpperCase() || "?";
+    name.value = `${user.value.fName || ""} ${user.value.lName || ""}`.trim();
+
     if (!user.value.roles || !Array.isArray(user.value.roles)) {
       try {
         const response = await UserServices.getUser(user.value.id || user.value.userId);
@@ -37,7 +112,8 @@ const resetMenu = async () => {
         console.error("Error refreshing user data:", error);
       }
     }
-    
+
+    await loadRoles();
     loadMenuOptions();
   }
 };
@@ -57,40 +133,31 @@ const loadMenuOptions = () => {
     });
 };
 
-// Compute accessible menu options based on user roles
+// Menu display only: admins can preview another role's menus.
+// Page access still uses the user's full role set.
 const accessibleMenuOptions = computed(() => {
   if (!user.value || !user.value.roles || !Array.isArray(user.value.roles) || user.value.roles.length === 0) {
-    console.log("MenuBar: No user roles available", { user: user.value });
     return [];
   }
 
   if (allMenuOptions.value.length === 0) {
-    console.log("MenuBar: No menu options loaded");
     return [];
   }
 
-  const userRoleIds = user.value.roles.map((role) => role.id);
-  console.log("MenuBar: User role IDs", userRoleIds);
-  console.log("MenuBar: All menu options", allMenuOptions.value);
+  const userRoleIds = user.value.roles.map((role) => Number(role.id));
+  const menuRoleIds =
+    showMenuRoleSelect.value && menuViewRoleId.value != null
+      ? [Number(menuViewRoleId.value)]
+      : userRoleIds;
 
-  // Filter menu options that have at least one role matching user's roles
   const accessible = allMenuOptions.value.filter((menuOption) => {
     if (!menuOption.roles || menuOption.roles.length === 0) {
-      return false; // Menu option with no roles is not accessible
+      return false;
     }
-    const hasAccess = menuOption.roles.some((role) => userRoleIds.includes(role.id));
-    if (hasAccess) {
-      console.log("MenuBar: Accessible menu option", menuOption.option, "with roles", menuOption.roles.map(r => r.name));
-    }
-    return hasAccess;
+    return menuOption.roles.some((role) => menuRoleIds.includes(Number(role.id)));
   });
 
-  console.log("MenuBar: Accessible menu options count", accessible.length);
-
-  // Sort alphabetically by option name
-  return accessible.sort((a, b) => {
-    return a.option.localeCompare(b.option);
-  });
+  return accessible.sort((a, b) => a.option.localeCompare(b.option));
 });
 
 const syncBarHeight = () => {
@@ -110,26 +177,11 @@ const menuLink = (menuOption) => {
   return {};
 };
 
-// Check if user is Admin
-const isAdminUser = computed(() => {
-  if (!user.value) return false;
-  if (user.value.isAdmin === true) return true;
-  if (user.value.roles && Array.isArray(user.value.roles)) {
-    return user.value.roles.some(
-      (role) =>
-        role.id === 1 ||
-        (role.name || "").toLowerCase() === "admin"
-    );
-  }
-  return false;
-});
-
 const isDeanUser = computed(() => {
   if (!user.value?.roles || !Array.isArray(user.value.roles)) return false;
   return user.value.roles.some((role) => (role.name || "").toLowerCase() === "dean");
 });
 
-// Admin -> dashboard, Dean -> deanDashboard, Faculty -> facultyDashboard
 const defaultRoute = computed(() => {
   if (!user.value) return { name: "login" };
   if (isAdminUser.value) return { name: "dashboard" };
@@ -138,9 +190,11 @@ const defaultRoute = computed(() => {
 });
 
 const logout = () => {
+  profileMenuOpen.value = false;
   AuthServices.logoutUser(user.value)
-    .then((response) => {
+    .then(() => {
       Utils.removeItem("user");
+      Utils.removeItem("menuViewRoleId");
       router.push({ name: "login" });
     })
     .catch((error) => {
@@ -148,12 +202,15 @@ const logout = () => {
     });
 };
 
-// Watch for user changes to reload menu options
-watch(() => user.value, () => {
-  if (user.value) {
-    loadMenuOptions();
+watch(
+  () => user.value,
+  () => {
+    if (user.value) {
+      loadRoles();
+      loadMenuOptions();
+    }
   }
-});
+);
 
 watch(menuOptionsEl, (el) => {
   menuObserver?.disconnect();
@@ -167,6 +224,7 @@ watch(menuOptionsEl, (el) => {
 });
 
 watch(accessibleMenuOptions, () => nextTick(syncBarHeight));
+watch(menuRoleChoices, () => applyDefaultMenuViewRole());
 
 onMounted(() => {
   logoURL.value = ocLogo;
@@ -207,31 +265,63 @@ onBeforeUnmount(() => {
           {{ menuOption.option }}
         </v-btn>
       </div>
-      <v-menu bottom min-width="200px" offset-y v-if="user">
-        <template v-slot:activator="{ props }">
-          <v-btn v-bind="props" icon class="profile-button" color="primary">
-            <v-avatar v-if="user" class="profile-button" color="primary">
-              <span class="profile-initials">{{ initials }}</span>
-            </v-avatar>
-          </v-btn>
-        </template>
-        <v-card>
-          <v-card-text>
-            <div class="mx-auto text-center">
-              <v-avatar class="profile-button mt-2 mb-2" color="primary">
+      <div v-if="user" class="menu-end">
+        <v-menu
+          v-model="profileMenuOpen"
+          location="bottom end"
+          :close-on-content-click="false"
+          min-width="260"
+        >
+          <template #activator="{ props: menuProps }">
+            <v-btn
+              v-bind="menuProps"
+              icon
+              class="profile-button"
+              aria-label="Open profile menu"
+            >
+              <v-avatar class="profile-button" color="primary" size="40">
                 <span class="profile-initials">{{ initials }}</span>
               </v-avatar>
-              <h3>{{ name }}</h3>
-              <p class="text-caption mt-1">
-                {{ user.email }}
-              </p>
-              <p v-if="user.isAdmin" class="text-caption mt-1">Admin</p>
-              <v-divider class="my-3"></v-divider>
-              <v-btn depressed text @click="logout"> Logout </v-btn>
-            </div>
-          </v-card-text>
-        </v-card>
-      </v-menu>
+            </v-btn>
+          </template>
+          <v-card class="profile-menu-card">
+            <v-card-text class="text-center pb-2">
+              <v-avatar class="profile-button mt-2 mb-2" color="primary" size="48">
+                <span class="profile-initials">{{ initials }}</span>
+              </v-avatar>
+              <div class="text-h6">{{ name }}</div>
+              <div class="text-caption">{{ user.email }}</div>
+              <div v-if="isAdminUser" class="text-caption mt-1">Admin</div>
+            </v-card-text>
+
+            <template v-if="showMenuRoleSelect">
+              <v-divider class="mb-3"></v-divider>
+              <div class="px-4 pb-3 text-left">
+                <label class="menu-as-label" for="menu-as-role">Menu as</label>
+                <select
+                  id="menu-as-role"
+                  class="menu-as-native"
+                  :value="menuViewRoleId ?? ''"
+                  @change="onMenuViewRoleChange($event.target.value)"
+                >
+                  <option
+                    v-for="role in menuRoleChoices"
+                    :key="role.id"
+                    :value="role.id"
+                  >
+                    {{ role.name || `Role ${role.id}` }}
+                  </option>
+                </select>
+              </div>
+            </template>
+
+            <v-divider></v-divider>
+            <v-list density="compact">
+              <v-list-item title="Logout" @click="logout"></v-list-item>
+            </v-list>
+          </v-card>
+        </v-menu>
+      </div>
     </v-app-bar>
   </div>
 </template>
@@ -267,6 +357,14 @@ onBeforeUnmount(() => {
   font-weight: 700;
 }
 
+.menu-end {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  margin-left: 8px;
+  z-index: 2;
+}
+
 .v-app-bar .profile-button.v-btn,
 .v-avatar.profile-button {
   border-radius: 50% !important;
@@ -277,5 +375,29 @@ onBeforeUnmount(() => {
 .profile-initials {
   color: #ffffff !important;
   font-weight: 700;
+}
+
+.profile-menu-card {
+  border: 1px solid #707070 !important;
+}
+
+.menu-as-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 4px;
+  color: rgba(0, 0, 0, 0.6);
+}
+
+.menu-as-native {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid #707070;
+  background: #fff;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
 }
 </style>
