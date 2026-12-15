@@ -36,7 +36,7 @@ onMounted(async () => {
             and Core Assessments.
           </p>
           <p class="text-body-1 mt-4">
-            You also have access to maintain the Department Outcomes and
+            You also have access to maintain the Degree Outcomes and
             Assignments for departments in your College.
           </p>
         </v-card-text>
