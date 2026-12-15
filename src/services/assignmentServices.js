@@ -19,4 +19,10 @@ export default {
   delete(id) {
     return apiClient.delete(`/assignments/${id}`);
   },
+  testInSemester(id, semesterId) {
+    return apiClient.get(`/assignments/${id}/test`, {
+      params: { semesterId },
+      timeout: 120000,
+    });
+  },
 };

@@ -197,7 +197,7 @@ const toDateInput = (value) => {
 };
 
 const formTitle = computed(() => {
-  return editedIndex.value === -1 ? "New Major Outcome" : "Edit Major Outcome";
+  return editedIndex.value === -1 ? "New Degree Outcome" : "Edit Degree Outcome";
 });
 
 const initialize = () => {
@@ -416,9 +416,9 @@ onMounted(async () => {
   <div>
     <v-container>
       <v-toolbar>
-        <v-toolbar-title>Manage Major Outcomes</v-toolbar-title>
+        <v-toolbar-title>Manage Degree Outcomes</v-toolbar-title>
         <v-spacer></v-spacer>
-        <v-btn color="primary" :disabled="!selectedMajorId" @click="openDialog()">Add Major Outcome</v-btn>
+        <v-btn color="primary" :disabled="!selectedMajorId" @click="openDialog()">Add Degree Outcome</v-btn>
       </v-toolbar>
       <br />
 
@@ -445,7 +445,7 @@ onMounted(async () => {
               :items="majorsForDepartment"
               :item-title="majorLabel"
               item-value="id"
-              label="Major / Degree"
+              label="Degree"
               :loading="loadingMajors"
               :disabled="!selectedDepartmentId"
               clearable
@@ -464,7 +464,7 @@ onMounted(async () => {
       </v-row>
 
       <v-card>
-        <v-card-title>Major Outcomes</v-card-title>
+        <v-card-title>Degree Outcomes</v-card-title>
         <v-card-text>
           <v-data-table
             :headers="headers"
@@ -673,9 +673,9 @@ onMounted(async () => {
 
       <v-dialog v-model="deleteDialog" max-width="400px">
         <v-card>
-          <v-card-title class="text-h5">Delete Major Outcome</v-card-title>
+          <v-card-title class="text-h5">Delete Degree Outcome</v-card-title>
           <v-card-text>
-            Are you sure you want to delete this major outcome? This action cannot be undone.
+            Are you sure you want to delete this degree outcome? This action cannot be undone.
           </v-card-text>
           <v-card-actions>
             <v-spacer></v-spacer>

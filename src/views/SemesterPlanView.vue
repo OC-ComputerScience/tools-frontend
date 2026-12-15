@@ -16,7 +16,7 @@ const semesterPlans = ref([]);
 const courses = ref([]);
 const sections = ref([]);
 const meetingTimes = ref([]);
-const message = ref("Select major, semester number, and semester to view schedule");
+const message = ref("Select degree, semester number, and semester to view schedule");
 const semesterNumbers = ref([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]); // Common semester numbers
 const hide100AndAbove = ref(true); // Filter out sections with section numbers 100 and greater (default: checked)
 const hiddenSectionIds = ref(new Set()); // Track hidden section IDs
@@ -68,7 +68,7 @@ const retrieveMajors = () => {
       majors.value = response.data;
     })
     .catch((e) => {
-      message.value = e.response?.data?.message || "Error loading majors";
+      message.value = e.response?.data?.message || "Error loading degrees";
     });
 };
 
@@ -92,7 +92,7 @@ const retrieveSemesterPlans = async () => {
     
     if (courseIds.length === 0) {
       courses.value = [];
-      message.value = "No courses found in semester plan for selected major and semester";
+      message.value = "No courses found in semester plan for selected degree and semester";
       return;
     }
 
@@ -282,7 +282,7 @@ watch([selectedMajor, selectedSemesterNumber], () => {
     courses.value = [];
     sections.value = [];
     meetingTimes.value = [];
-    message.value = "Select major, semester number, and semester to view schedule";
+    message.value = "Select degree, semester number, and semester to view schedule";
   }
 });
 
@@ -641,7 +641,7 @@ const importSemesterPlans = async () => {
       <br />
 
       <v-card>
-        <v-card-title>Select Major, Semester Number, and Semester</v-card-title>
+        <v-card-title>Select Degree, Semester Number, and Semester</v-card-title>
         <v-card-text>
           <v-row>
             <v-col cols="12" md="4">
@@ -650,7 +650,7 @@ const importSemesterPlans = async () => {
                 :items="majors"
                 item-title="description"
                 item-value="id"
-                label="Select Major"
+                label="Select Degree"
               ></v-select>
             </v-col>
             <v-col cols="12" md="4">
@@ -898,10 +898,10 @@ const importSemesterPlans = async () => {
                 <strong>CSV file must contain columns:</strong> major_code, course_number, semester_number.
               </div>
               <div class="text-body-2 mt-2">
-                The system will look up the major by major_code and the course by course_number (format: CODE-NUMBER). If a major or course is not found, an error will be displayed for that row.
+                The system will look up the degree by major_code and the course by course_number (format: CODE-NUMBER). If a degree or course is not found, an error will be displayed for that row.
               </div>
               <div class="text-body-2 mt-2">
-                If a semester plan with the same major, semester number, and course already exists, the record will be skipped.
+                If a semester plan with the same degree, semester number, and course already exists, the record will be skipped.
               </div>
             </v-alert>
             <v-file-input
