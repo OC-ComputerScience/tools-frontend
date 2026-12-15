@@ -14,8 +14,12 @@ const levelOptions = [
 
 const dialog = ref(false);
 const deleteDialog = ref(false);
+const copyDialog = ref(false);
 const majorDialog = ref(false);
 const itemToDelete = ref(null);
+const itemToCopy = ref(null);
+const copyTargetMajorId = ref(null);
+const copying = ref(false);
 const loading = ref(false);
 const loadingDepartments = ref(false);
 const loadingMajors = ref(false);
@@ -72,6 +76,13 @@ const majorsForDepartment = computed(() => {
   return majors.value.filter(
     (major) => Number(major.departmentId ?? major.department?.id) === Number(selectedDepartmentId.value)
   );
+});
+
+const copyTargetMajors = computed(() => {
+  const sourceMajorId = Number(
+    itemToCopy.value?.majorId ?? itemToCopy.value?.major?.id ?? selectedMajorId.value
+  );
+  return majorsForDepartment.value.filter((major) => Number(major.id) !== sourceMajorId);
 });
 
 const selectedMajor = computed(() =>
@@ -294,6 +305,51 @@ const deleteItem = (item) => {
   deleteDialog.value = true;
 };
 
+const openCopyDialog = (item) => {
+  itemToCopy.value = item;
+  copyTargetMajorId.value = null;
+  copying.value = false;
+  copyDialog.value = true;
+};
+
+const closeCopyDialog = () => {
+  copyDialog.value = false;
+  itemToCopy.value = null;
+  copyTargetMajorId.value = null;
+  copying.value = false;
+};
+
+const confirmCopy = () => {
+  if (!itemToCopy.value || !copyTargetMajorId.value) return;
+  const source = itemToCopy.value;
+  const universityOutcomeIds = (source.universityOutcomes || [])
+    .map((outcome) => Number(outcome.id))
+    .filter(Number.isFinite);
+  const payload = {
+    majorId: copyTargetMajorId.value,
+    universityOutcomeIds,
+    universityOutcomeId: universityOutcomeIds[0] || null,
+    number: source.number,
+    name: source.name,
+    description: String(source.description || "").trim(),
+    level: source.level || "undergraduate",
+    effectiveDate: toDateInput(source.effectiveDate),
+    endDate: toDateInput(source.endDate),
+  };
+  copying.value = true;
+  MajorOutcomeServices.create(payload)
+    .then((response) => {
+      outcomes.value.push(response.data);
+      closeCopyDialog();
+    })
+    .catch((error) => {
+      console.error("Error copying degree outcome:", error);
+    })
+    .finally(() => {
+      copying.value = false;
+    });
+};
+
 const confirmDelete = () => {
   const index = outcomes.value.indexOf(itemToDelete.value);
   MajorOutcomeServices.delete(itemToDelete.value.id)
@@ -484,10 +540,29 @@ onMounted(async () => {
               {{ formatDate(item.endDate) || "" }}
             </template>
             <template v-slot:item.actions="{ item }">
-              <v-icon small class="mr-2" @click="editItem(item)">
-                mdi-pencil
-              </v-icon>
-              <v-icon small @click="deleteItem(item)"> mdi-delete </v-icon>
+              <div class="degree-outcome-actions">
+                <v-tooltip text="Edit" location="top">
+                  <template #activator="{ props }">
+                    <v-icon v-bind="props" small class="mr-2" @click="editItem(item)">
+                      mdi-pencil
+                    </v-icon>
+                  </template>
+                </v-tooltip>
+                <v-tooltip text="Copy to another degree" location="top">
+                  <template #activator="{ props }">
+                    <v-icon v-bind="props" small class="mr-2" @click="openCopyDialog(item)">
+                      mdi-content-copy
+                    </v-icon>
+                  </template>
+                </v-tooltip>
+                <v-tooltip text="Delete" location="top">
+                  <template #activator="{ props }">
+                    <v-icon v-bind="props" small @click="deleteItem(item)">
+                      mdi-delete
+                    </v-icon>
+                  </template>
+                </v-tooltip>
+              </div>
             </template>
           </v-data-table>
         </v-card-text>
@@ -684,6 +759,42 @@ onMounted(async () => {
           </v-card-actions>
         </v-card>
       </v-dialog>
+
+      <v-dialog v-model="copyDialog" max-width="480px" persistent>
+        <v-card>
+          <v-card-title class="text-h5">Copy Degree Outcome</v-card-title>
+          <v-card-text>
+            <div v-if="itemToCopy" class="mb-3">
+              <div class="text-subtitle-1">{{ itemToCopy.number }} — {{ itemToCopy.name }}</div>
+              <div class="text-caption">Copy to another degree in this department.</div>
+            </div>
+            <v-autocomplete
+              v-model="copyTargetMajorId"
+              :items="copyTargetMajors"
+              :item-title="majorLabel"
+              item-value="id"
+              label="Degree"
+              :disabled="!copyTargetMajors.length"
+              clearable
+            ></v-autocomplete>
+            <div v-if="!copyTargetMajors.length" class="text-caption mt-1">
+              No other degrees are available in this department.
+            </div>
+          </v-card-text>
+          <v-card-actions>
+            <v-spacer></v-spacer>
+            <v-btn
+              class="dialog-save"
+              :disabled="!copyTargetMajorId || copying"
+              :loading="copying"
+              @click="confirmCopy"
+            >
+              Copy
+            </v-btn>
+            <v-btn class="dialog-cancel" @click="closeCopyDialog">Close</v-btn>
+          </v-card-actions>
+        </v-card>
+      </v-dialog>
     </v-container>
   </div>
 </template>
@@ -691,5 +802,12 @@ onMounted(async () => {
 <style scoped>
 .v-data-table :deep(th) {
   font-weight: bold !important;
+}
+
+.degree-outcome-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  white-space: nowrap;
 }
 </style>
