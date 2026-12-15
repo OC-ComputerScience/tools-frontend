@@ -28,9 +28,23 @@ const hasRole = (roleName) => {
 
 const isDepartmentChair = computed(() => hasRole("department chair"));
 const isDean = computed(() => hasRole("dean"));
+const isAdminUser = computed(() => {
+  if (!user.value) return false;
+  if (user.value.isAdmin === true) return true;
+  if (!user.value.roles || !Array.isArray(user.value.roles)) return false;
+  return user.value.roles.some(
+    (role) =>
+      Number(role.id) === 1 || (role.name || "").toLowerCase() === "admin"
+  );
+});
+const isProvost = computed(() => hasRole("provost"));
 
 const visibleColleges = computed(() => {
   const userId = Number(user.value?.id || user.value?.userId);
+  // Admin and Provost see all colleges
+  if (isAdminUser.value || isProvost.value) {
+    return colleges.value;
+  }
   if (isDean.value) {
     return colleges.value.filter((college) => Number(college.deanUserId) === userId);
   }
@@ -43,11 +57,12 @@ const visibleColleges = computed(() => {
     );
     return colleges.value.filter((college) => collegeIds.has(Number(college.id)));
   }
-  // Provost and other roles see all colleges
   return colleges.value;
 });
 
-const restrictsColleges = computed(() => isDean.value || isDepartmentChair.value);
+const restrictsColleges = computed(
+  () => !isAdminUser.value && !isProvost.value && (isDean.value || isDepartmentChair.value)
+);
 
 const lockedCollege = computed(() =>
   restrictsColleges.value && visibleColleges.value.length === 1
