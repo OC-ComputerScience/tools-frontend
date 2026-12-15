@@ -17,12 +17,26 @@ const rolesDisplay = computed(() => {
   return roleNames[0] || "User";
 });
 
+const isAdminUser = computed(() => {
+  if (!user.value) return false;
+  if (user.value.isAdmin === true) return true;
+  if (!user.value.roles || !Array.isArray(user.value.roles)) return false;
+  return user.value.roles.some(
+    (role) =>
+      Number(role.id) === 1 || (role.name || "").toLowerCase() === "admin",
+  );
+});
+
 const isDepartmentChair = computed(() => {
   if (!user.value?.roles || !Array.isArray(user.value.roles)) return false;
   return user.value.roles.some(
     (role) => (role.name || "").toLowerCase() === "department chair",
   );
 });
+
+const showAssessmentInstructions = computed(
+  () => isAdminUser.value || isDepartmentChair.value
+);
 
 onMounted(async () => {
   user.value = Utils.getStore("user");
@@ -51,7 +65,7 @@ onMounted(async () => {
       <br />
       <v-card>
         <v-card-text>
-          <h1 v-if="!isDepartmentChair">Welcome to the {{ rolesDisplay }} Tools</h1>
+          <h1 v-if="!showAssessmentInstructions">Welcome to the {{ rolesDisplay }} Tools</h1>
           <template v-else>
             <p class="text-body-1">
               You can use this system to help you create a Department Assessment.
