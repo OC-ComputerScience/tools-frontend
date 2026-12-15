@@ -6,6 +6,7 @@ import SemesterServices from "../services/semesterServices";
 import CollegeOutcomeServices from "../services/collegeOutcomeServices";
 import UserServices from "../services/userServices";
 import Utils from "../config/utils";
+import { isChairOfDepartment } from "../utils/departmentAccess";
 
 const loadingColleges = ref(false);
 const loadingSemesters = ref(false);
@@ -36,7 +37,7 @@ const visibleColleges = computed(() => {
   if (isDepartmentChair.value) {
     const collegeIds = new Set(
       departments.value
-        .filter((department) => Number(department.chairUserId) === userId)
+        .filter((department) => isChairOfDepartment(department, userId))
         .map((department) => Number(department.collegeId))
         .filter(Boolean)
     );

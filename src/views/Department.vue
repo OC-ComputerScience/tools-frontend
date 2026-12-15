@@ -29,7 +29,7 @@ const editedItem = ref({
   collegeId: null,
   code: "",
   name: "",
-  chairUserId: null,
+  chairUserIds: [],
   assessmentWeight: null,
 });
 const defaultItem = {
@@ -37,7 +37,7 @@ const defaultItem = {
   collegeId: null,
   code: "",
   name: "",
-  chairUserId: null,
+  chairUserIds: [],
   assessmentWeight: null,
 };
 
@@ -71,7 +71,7 @@ const headers = [
   { title: "College", key: "college.name", sortable: true },
   { title: "Code", key: "code", sortable: true },
   { title: "Name", key: "name", sortable: true },
-  { title: "Chair", key: "chair", sortable: true },
+  { title: "Chairs", key: "chairs", sortable: false },
   { title: "Assessment Weight", key: "assessmentWeight", sortable: true },
   { title: "Actions", key: "actions", sortable: false },
 ];
@@ -96,6 +96,25 @@ const formTitle = computed(() => {
 const chairName = (chair) => {
   if (!chair) return "";
   return `${chair.lName}, ${chair.fName}`;
+};
+
+const chairsLabel = (department) => {
+  const chairs = Array.isArray(department?.chairs) && department.chairs.length
+    ? department.chairs
+    : department?.chair
+      ? [department.chair]
+      : [];
+  if (!chairs.length) return "";
+  return chairs.map(chairName).filter(Boolean).join("; ");
+};
+
+const chairIdsFromDepartment = (department) => {
+  if (Array.isArray(department?.chairs) && department.chairs.length) {
+    return department.chairs.map((chair) => Number(chair.id)).filter(Number.isFinite);
+  }
+  if (department?.chairUserId != null) return [Number(department.chairUserId)];
+  if (department?.chair?.id != null) return [Number(department.chair.id)];
+  return [];
 };
 
 const initialize = () => {
@@ -144,6 +163,7 @@ const initialize = () => {
 const editItem = (item) => {
   editedIndex.value = departments.value.indexOf(item);
   editedItem.value = Object.assign({}, item);
+  editedItem.value.chairUserIds = chairIdsFromDepartment(item);
   dialog.value = true;
 };
 
@@ -177,7 +197,9 @@ const save = () => {
     collegeId: editedItem.value.collegeId || null,
     code: editedItem.value.code,
     name: editedItem.value.name,
-    chairUserId: editedItem.value.chairUserId || null,
+    chairUserIds: Array.isArray(editedItem.value.chairUserIds)
+      ? editedItem.value.chairUserIds.map(Number).filter(Number.isFinite)
+      : [],
     assessmentWeight:
       editedItem.value.assessmentWeight === "" || editedItem.value.assessmentWeight == null
         ? null
@@ -251,8 +273,8 @@ onMounted(() => {
             <template v-slot:[`item.college.name`]="{ item }">
               {{ item.college ? item.college.name : "" }}
             </template>
-            <template v-slot:[`item.chair`]="{ item }">
-              {{ chairName(item.chair) || "N/A" }}
+            <template v-slot:[`item.chairs`]="{ item }">
+              {{ chairsLabel(item) || "N/A" }}
             </template>
             <template v-slot:[`item.assessmentWeight`]="{ item }">
               {{ item.assessmentWeight == null ? "" : `${item.assessmentWeight}%` }}
@@ -338,11 +360,14 @@ onMounted(() => {
                 </v-col>
                 <v-col cols="12">
                   <v-autocomplete
-                    v-model="editedItem.chairUserId"
+                    v-model="editedItem.chairUserIds"
                     :items="users"
                     item-title="fullName"
                     item-value="id"
-                    label="Chair"
+                    label="Chairs"
+                    multiple
+                    chips
+                    closable-chips
                     clearable
                   ></v-autocomplete>
                 </v-col>

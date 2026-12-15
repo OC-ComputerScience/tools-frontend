@@ -8,6 +8,7 @@ import AssignmentServices from "../services/assignmentServices";
 import UserServices from "../services/userServices";
 import Utils from "../config/utils";
 import { buildDepartmentAssessmentPdf } from "../utils/departmentAssessmentReport";
+import { isChairOfDepartment, chairsLabel } from "../utils/departmentAccess";
 
 const loadingDepartments = ref(false);
 const loadingSemesters = ref(false);
@@ -33,7 +34,7 @@ const isDean = computed(() => hasRole("dean"));
 const visibleDepartments = computed(() => {
   const userId = Number(user.value?.id || user.value?.userId);
   if (isDepartmentChair.value) {
-    return departments.value.filter((department) => Number(department.chairUserId) === userId);
+    return departments.value.filter((department) => isChairOfDepartment(department, userId));
   }
   if (isDean.value) {
     return departments.value.filter(
@@ -120,11 +121,6 @@ const selectedDepartment = computed(() =>
   departments.value.find((department) => department.id === departmentId.value) || null
 );
 
-const chairName = (chair) => {
-  if (!chair) return "";
-  return `${chair.lName}, ${chair.fName}`;
-};
-
 const downloadReport = async () => {
   if (!canLoad.value || !selectedDepartment.value) return;
   exporting.value = true;
@@ -139,7 +135,7 @@ const downloadReport = async () => {
       universityName: department.university?.name || "",
       collegeName: department.college?.name || "",
       departmentName: department.name || "",
-      chairName: chairName(department.chair),
+      chairName: chairsLabel(department),
       semesterName: selectedSemesterName.value,
       semesterStartDates: selectedSemesters.value.map((semester) => semester.startDate),
       outcomes: outcomeResponse.data || [],
