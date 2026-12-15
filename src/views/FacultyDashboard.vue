@@ -47,10 +47,10 @@ const isDepartmentChair = computed(() => {
           <template v-else>
             <p class="text-body-1">
               You can use this system to help you create a Department Assessment.
-              You can set up your Department Learning Outcomes and associate them
-              with the University Learning Outcomes, add assignments and associate
-              them with Department Outcomes and view the department assessments.
-              The system will get the scores of the assignments from Canvas and
+              You can set up your Degree Outcomes and associate them with the
+              University Learning Outcomes, add assignments and associate them
+              with Degree Outcomes and view the department assessments. The
+              system will get the scores of the assignments from Canvas and
               tabulate them for Departmental Assessment. The departmental results
               will be rolled up for College and University Assessment.
             </p>
