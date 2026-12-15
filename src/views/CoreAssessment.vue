@@ -9,6 +9,7 @@ import UniversityOutcomeServices from "../services/universityOutcomeServices";
 import UserServices from "../services/userServices";
 import Utils from "../config/utils";
 import { buildCoreAssessmentPdf } from "../utils/coreAssessmentReport";
+import { isChairOfDepartment } from "../utils/departmentAccess";
 
 const loadingUniversities = ref(false);
 const loadingSemesters = ref(false);
@@ -45,7 +46,7 @@ const provostUniversities = computed(() =>
 const chairUniversities = computed(() => {
   const universityIds = new Set(
     departments.value
-      .filter((department) => Number(department.chairUserId) === currentUserId.value)
+      .filter((department) => isChairOfDepartment(department, currentUserId.value))
       .map((department) => Number(department.universityId))
       .filter(Boolean)
   );

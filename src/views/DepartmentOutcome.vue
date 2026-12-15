@@ -5,6 +5,7 @@ import DepartmentServices from "../services/departmentServices";
 import UniversityOutcomeServices from "../services/universityOutcomeServices";
 import UserServices from "../services/userServices";
 import Utils from "../config/utils";
+import { isChairOfDepartment } from "../utils/departmentAccess";
 
 const levelOptions = [
   { title: "Undergraduate", value: "undergraduate" },
@@ -34,7 +35,7 @@ const isDean = computed(() => hasRole("dean"));
 const visibleDepartments = computed(() => {
   const userId = Number(user.value?.id || user.value?.userId);
   if (isDepartmentChair.value) {
-    return departments.value.filter((department) => Number(department.chairUserId) === userId);
+    return departments.value.filter((department) => isChairOfDepartment(department, userId));
   }
   if (isDean.value) {
     return departments.value.filter(

@@ -195,7 +195,7 @@ export const buildDepartmentAssessmentPdf = ({
     universityName,
     collegeName,
     departmentName,
-    chairName ? `Department Chair: ${chairName}` : "Department Chair:",
+    chairName ? `Department Chair(s): ${chairName}` : "Department Chair(s):",
   ];
   headingLines.forEach((line) => {
     doc.text(line || "", pageWidth / 2, y, { align: "center" });
