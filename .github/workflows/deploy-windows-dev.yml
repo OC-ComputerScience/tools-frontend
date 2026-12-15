@@ -8,6 +8,7 @@ on:
 
 jobs:
   windows-deploy:
+    if: github.event.pull_request.merged == true
     runs-on: windows-latest
     env:
       VITE_APP_CLIENT_ID: ${{secrets.VITE_APP_CLIENT_ID}}
@@ -32,6 +33,9 @@ jobs:
           local: dist/
           remote: c:/Apache24/htdocs/tools
           recursive: true
+          rmRemote: true
+          dotfiles: true
+          atomicPut: true
           host: "flightplandev.oc.edu"
           username: "david.north"
           privateKey: ${{ secrets.DEV_WIN_SERVER_SSH_KEY  }}
