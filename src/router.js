@@ -144,9 +144,13 @@ const router = createRouter({
       component: DepartmentOutcome
     },
     {
-      path: '/major-outcomes',
-      name: 'Major Outcomes',
+      path: '/degree-outcomes',
+      name: 'Degree Outcomes',
       component: MajorOutcome
+    },
+    {
+      path: '/major-outcomes',
+      redirect: { name: 'Degree Outcomes' }
     },
     {
       path: '/department-assessment',

@@ -6,14 +6,26 @@ import CourseServices from "../services/courseServices";
 import MajorServices from "../services/majorServices";
 import MajorOutcomeServices from "../services/majorOutcomeServices";
 import UniversityOutcomeServices from "../services/universityOutcomeServices";
+import SemesterServices from "../services/semesterServices";
+import AssignmentGradeServices from "../services/assignmentGradeServices";
 import UserServices from "../services/userServices";
 import Utils from "../config/utils";
 
 const dialog = ref(false);
 const deleteDialog = ref(false);
+const testDialog = ref(false);
 const itemToDelete = ref(null);
+const deleteGradeCount = ref(0);
+const loadingDeleteInfo = ref(false);
+const itemToTest = ref(null);
+const testSemesterId = ref(null);
+const testResult = ref(null);
+const testError = ref("");
+const testing = ref(false);
 const loading = ref(false);
 const loadingDepartments = ref(false);
+const loadingSemesters = ref(false);
+const semesters = ref([]);
 const assignments = ref([]);
 const departments = ref([]);
 const courses = ref([]);
@@ -226,7 +238,7 @@ const headers = [
     sortable: true,
     value: (item) => assignmentOutcomeLabel(item),
   },
-  { title: "Actions", key: "actions", sortable: false },
+  { title: "Actions", key: "actions", sortable: false, width: "120px" },
 ];
 
 const formTitle = computed(() => {
@@ -297,6 +309,18 @@ const initialize = () => {
     .catch((error) => {
       console.error("Error fetching university outcomes:", error);
     });
+
+  loadingSemesters.value = true;
+  SemesterServices.getAll()
+    .then((response) => {
+      semesters.value = response.data || [];
+    })
+    .catch((error) => {
+      console.error("Error fetching semesters:", error);
+    })
+    .finally(() => {
+      loadingSemesters.value = false;
+    });
 };
 
 const resetOutcomeSelections = () => {
@@ -328,7 +352,57 @@ const editItem = (item) => {
 
 const deleteItem = (item) => {
   itemToDelete.value = item;
+  deleteGradeCount.value = 0;
+  loadingDeleteInfo.value = true;
   deleteDialog.value = true;
+  AssignmentGradeServices.getAll({ assignmentId: item.id })
+    .then((response) => {
+      deleteGradeCount.value = Array.isArray(response.data) ? response.data.length : 0;
+    })
+    .catch((error) => {
+      console.error("Error checking assignment grades:", error);
+      deleteGradeCount.value = 0;
+    })
+    .finally(() => {
+      loadingDeleteInfo.value = false;
+    });
+};
+
+const openTestDialog = (item) => {
+  itemToTest.value = item;
+  testSemesterId.value = null;
+  testResult.value = null;
+  testError.value = "";
+  testing.value = false;
+  testDialog.value = true;
+};
+
+const closeTestDialog = () => {
+  testDialog.value = false;
+  itemToTest.value = null;
+  testSemesterId.value = null;
+  testResult.value = null;
+  testError.value = "";
+  testing.value = false;
+};
+
+const runAssignmentTest = () => {
+  if (!itemToTest.value?.id || !testSemesterId.value) return;
+  testing.value = true;
+  testResult.value = null;
+  testError.value = "";
+  AssignmentServices.testInSemester(itemToTest.value.id, testSemesterId.value)
+    .then((response) => {
+      testResult.value = response.data || null;
+    })
+    .catch((error) => {
+      console.error("Error testing assignment:", error);
+      testError.value =
+        error.response?.data?.message || error.message || "Unable to test assignment.";
+    })
+    .finally(() => {
+      testing.value = false;
+    });
 };
 
 const confirmDelete = () => {
@@ -338,10 +412,18 @@ const confirmDelete = () => {
       assignments.value.splice(index, 1);
       deleteDialog.value = false;
       itemToDelete.value = null;
+      deleteGradeCount.value = 0;
     })
     .catch((error) => {
       console.error("Error deleting assignment:", error);
     });
+};
+
+const closeDeleteDialog = () => {
+  deleteDialog.value = false;
+  itemToDelete.value = null;
+  deleteGradeCount.value = 0;
+  loadingDeleteInfo.value = false;
 };
 
 const close = () => {
@@ -524,10 +606,29 @@ onMounted(async () => {
               {{ assignmentOutcomeLabel(item) }}
             </template>
             <template v-slot:item.actions="{ item }">
-              <v-icon small class="mr-2" @click="editItem(item)">
-                mdi-pencil
-              </v-icon>
-              <v-icon small @click="deleteItem(item)"> mdi-delete </v-icon>
+              <div class="assignment-actions">
+                <v-tooltip text="Edit" location="top">
+                  <template #activator="{ props }">
+                    <v-icon v-bind="props" small class="mr-2" @click="editItem(item)">
+                      mdi-pencil
+                    </v-icon>
+                  </template>
+                </v-tooltip>
+                <v-tooltip text="Test" location="top">
+                  <template #activator="{ props }">
+                    <v-icon v-bind="props" small class="mr-2" @click="openTestDialog(item)">
+                      mdi-flask-outline
+                    </v-icon>
+                  </template>
+                </v-tooltip>
+                <v-tooltip text="Delete" location="top">
+                  <template #activator="{ props }">
+                    <v-icon v-bind="props" small @click="deleteItem(item)">
+                      mdi-delete
+                    </v-icon>
+                  </template>
+                </v-tooltip>
+              </div>
             </template>
           </v-data-table>
         </v-card-text>
@@ -762,16 +863,88 @@ onMounted(async () => {
         </v-card>
       </v-dialog>
 
-      <v-dialog v-model="deleteDialog" max-width="400px">
+      <v-dialog v-model="deleteDialog" max-width="440px">
         <v-card>
           <v-card-title class="text-h5">Delete Assignment</v-card-title>
           <v-card-text>
-            Are you sure you want to delete this assignment? This action cannot be undone.
+            <div v-if="itemToDelete" class="mb-2">
+              <strong>{{ itemToDelete.name }}</strong>
+            </div>
+            <div>Are you sure you want to delete this assignment? This action cannot be undone.</div>
+            <v-progress-linear
+              v-if="loadingDeleteInfo"
+              indeterminate
+              class="mt-3"
+              color="primary"
+            ></v-progress-linear>
+            <v-alert
+              v-else-if="deleteGradeCount > 0"
+              type="warning"
+              density="compact"
+              variant="tonal"
+              class="mt-3"
+            >
+              This assignment has {{ deleteGradeCount }} grade{{ deleteGradeCount === 1 ? "" : "s" }}
+              pulled from Canvas. Deleting it will also remove those grades.
+            </v-alert>
           </v-card-text>
           <v-card-actions>
             <v-spacer></v-spacer>
-            <v-btn color="grey darken-1" text @click="deleteDialog = false" class="dialog-cancel">Cancel</v-btn>
-            <v-btn color="error" text @click="confirmDelete">Delete</v-btn>
+            <v-btn color="grey darken-1" text @click="closeDeleteDialog" class="dialog-cancel">Cancel</v-btn>
+            <v-btn color="error" text :disabled="loadingDeleteInfo" @click="confirmDelete">Delete</v-btn>
+          </v-card-actions>
+        </v-card>
+      </v-dialog>
+
+      <v-dialog v-model="testDialog" max-width="480px" persistent>
+        <v-card>
+          <v-card-title class="text-h5">Test Assignment</v-card-title>
+          <v-card-text>
+            <div v-if="itemToTest" class="mb-3">
+              <div class="text-subtitle-1">{{ itemToTest.name }}</div>
+              <div class="text-caption">{{ courseLabel(itemToTest.course) }}</div>
+            </div>
+            <v-select
+              v-model="testSemesterId"
+              :items="semesters"
+              item-title="name"
+              item-value="id"
+              label="Semester"
+              :loading="loadingSemesters"
+              clearable
+              @update:model-value="testResult = null; testError = ''"
+            ></v-select>
+            <v-alert v-if="testError" type="error" density="compact" variant="tonal" class="mt-2">
+              {{ testError }}
+            </v-alert>
+            <v-alert
+              v-else-if="testResult"
+              :type="testResult.found ? 'success' : 'warning'"
+              density="compact"
+              variant="tonal"
+              class="mt-2"
+            >
+              <template v-if="testResult.found">
+                <div>{{ testResult.sectionCount }} section{{ testResult.sectionCount === 1 ? "" : "s" }} with this assignment</div>
+                <div>{{ testResult.studentCount }} student{{ testResult.studentCount === 1 ? "" : "s" }} total</div>
+              </template>
+              <template v-else>
+                Not found
+              </template>
+            </v-alert>
+          </v-card-text>
+          <v-card-actions>
+            <v-spacer></v-spacer>
+            <v-btn
+              class="assignment-test-dialog-btn"
+              variant="outlined"
+              :disabled="!testSemesterId || testing"
+              :loading="testing"
+              @click="runAssignmentTest"
+            >
+              Test
+            </v-btn>
+            <v-btn class="dialog-cancel" @click="closeTestDialog">Close</v-btn>
           </v-card-actions>
         </v-card>
       </v-dialog>
@@ -782,6 +955,13 @@ onMounted(async () => {
 <style scoped>
 .v-data-table :deep(th) {
   font-weight: bold !important;
+}
+
+.assignment-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  white-space: nowrap;
 }
 
 .outcome-link-list {
@@ -815,5 +995,11 @@ onMounted(async () => {
   white-space: normal;
   overflow-wrap: anywhere;
   word-break: break-word;
+}
+
+.assignment-test-dialog-btn {
+  border: 1px solid #811429 !important;
+  color: #811429 !important;
+  background: #ffffff !important;
 }
 </style>
